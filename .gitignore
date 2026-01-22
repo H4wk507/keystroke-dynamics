@@ -1,0 +1,9 @@
+Keystrokes/
+Keystrokes.zip
+*.parquet
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc

@@ -1,0 +1,443 @@
+\documentclass[11pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[polish]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\title{Weryfikacja tożsamości użytkowników na podstawie dynamiki pisania z wykorzystaniem głębokiego uczenia}
+\author{Piotr Skowroński}
+\institute{Politechnika Śląska\\Wydział Matematyki Stosowanej}
+\date{Semestr zimowy 2025/2026}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{Plan prezentacji}
+\tableofcontents
+\end{frame}
+
+%==============================================================================
+\section{Część teoretyczna}
+%==============================================================================
+
+\subsection{Wprowadzenie do problemu}
+
+\begin{frame}{Biometria behawioralna}
+Biometria behawioralna analizuje wzorce zachowań człowieka w celu identyfikacji lub weryfikacji tożsamości.
+
+\vspace{0.4cm}
+W odróżnieniu od biometrii fizjologicznej (odcisk palca, tęczówka):
+\begin{itemize}
+    \item nie wymaga dedykowanego sprzętu
+    \item może działać w sposób ciągły i nieinwazyjny
+    \item trudniejsza do podrobienia (wymaga naśladowania zachowania)
+\end{itemize}
+
+\vspace{0.4cm}
+Przykłady biometrii behawioralnej:
+\begin{itemize}
+    \item dynamika pisania na klawiaturze (keystroke dynamics)
+    \item wzorce chodu
+    \item sposób obsługi myszy
+    \item gesty na ekranie dotykowym
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Dynamika pisania - cechy czasowe}
+Każdy użytkownik ma charakterystyczny wzorzec pisania, który można zmierzyć poprzez:
+
+\vspace{0.3cm}
+\textbf{Hold time} (czas przytrzymania)
+\begin{itemize}
+    \item czas od naciśnięcia do zwolnienia klawisza
+    \item $H_i = t_{release}^i - t_{press}^i$
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Flight time} (czas lotu)
+\begin{itemize}
+    \item czas od zwolnienia jednego klawisza do naciśnięcia następnego
+    \item $F_i = t_{press}^{i+1} - t_{release}^i$
+    \item może być ujemny (nakładanie się klawiszy)
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Inter-Key Interval (IKI)}
+\begin{itemize}
+    \item czas między naciśnięciami kolejnych klawiszy
+    \item $IKI_i = t_{press}^{i+1} - t_{press}^i$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Digrafy jako cechy}
+Digraf to para kolejno wpisywanych znaków. Czas wpisania digrafu jest bardziej stabilny niż pojedyncze klawisze.
+
+\vspace{0.4cm}
+Najczęstsze digrafy w języku angielskim:
+\begin{center}
+\texttt{th}, \texttt{he}, \texttt{er}, \texttt{in}, \texttt{on}, \texttt{an}, \texttt{re}, \texttt{nd}, \texttt{at}, \texttt{en}
+\end{center}
+
+\vspace{0.4cm}
+Dla każdego digrafu obliczamy:
+\begin{itemize}
+    \item średni czas wpisania
+    \item odchylenie standardowe
+\end{itemize}
+
+\vspace{0.4cm}
+Digrafy pozwalają uchwycić zależności motoryczne między parami klawiszy, które są trudniejsze do naśladowania.
+\end{frame}
+
+\begin{frame}{Weryfikacja vs identyfikacja}
+\textbf{Identyfikacja} (1:N)
+\begin{itemize}
+    \item pytanie: 'Kto to jest?'
+    \item porównanie z wszystkimi zarejestrowanymi użytkownikami
+    \item problem klasyfikacji wieloklasowej
+\end{itemize}
+
+\vspace{0.5cm}
+\textbf{Weryfikacja} (1:1)
+\begin{itemize}
+    \item pytanie: 'Czy to jest osoba X?'
+    \item porównanie z zarejestrowanym wzorcem konkretnej osoby
+    \item problem klasyfikacji binarnej
+\end{itemize}
+
+\vspace{0.5cm}
+W praktycznych zastosowaniach weryfikacja jest ważniejsza - użytkownik deklaruje swoją tożsamość, a system ją potwierdza lub odrzuca.
+\end{frame}
+
+\subsection{Głębokie uczenie w biometrii}
+
+\begin{frame}{Uczenie reprezentacji (embedding learning)}
+Zamiast bezpośredniej klasyfikacji, uczymy model generowania \textbf{embeddingów} - wektorów w przestrzeni cech.
+
+\vspace{0.4cm}
+Cel: próbki tej samej osoby powinny mieć podobne embeddingi, a różnych osób - różne.
+
+\vspace{0.4cm}
+Zalety podejścia:
+\begin{itemize}
+    \item model może weryfikować osoby niewidziane podczas treningu
+    \item łatwe dodawanie nowych użytkowników (bez retreningu)
+    \item naturalna miara podobieństwa (cosine similarity)
+\end{itemize}
+
+\vspace{0.4cm}
+Podobieństwo cosinusowe:
+$$\text{sim}(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\|\mathbf{a}\| \|\mathbf{b}\|}$$
+
+Dla znormalizowanych wektorów: $\text{sim}(\mathbf{a}, \mathbf{b}) = \mathbf{a} \cdot \mathbf{b}$
+\end{frame}
+
+\begin{frame}{ArcFace - Additive Angular Margin Loss}
+Standardowa funkcja softmax nie wymusza odpowiedniego rozdzielenia klas w przestrzeni embeddingów.
+
+\vspace{0.3cm}
+ArcFace dodaje margines kątowy do funkcji straty:
+$$L = -\log \frac{e^{s \cdot \cos(\theta_{y_i} + m)}}{e^{s \cdot \cos(\theta_{y_i} + m)} + \sum_{j \neq y_i} e^{s \cdot \cos(\theta_j)}}$$
+
+gdzie:
+\begin{itemize}
+    \item $\theta_{y_i}$ - kąt między embeddingiem a wagą prawdziwej klasy
+    \item $m$ - margines kątowy (typowo 0.2-0.5)
+    \item $s$ - współczynnik skalowania (typowo 30-64)
+\end{itemize}
+
+\vspace{0.3cm}
+Efekt: wymusza większą separację między klasami w przestrzeni kątowej, co przekłada się na lepszą weryfikację.
+\end{frame}
+
+\begin{frame}{Architektura MLP z normalizacją}
+Wielowarstwowy perceptron (MLP) z dodatkowymi technikami regularyzacji:
+
+\vspace{0.3cm}
+\textbf{Batch Normalization}
+\begin{itemize}
+    \item normalizuje aktywacje w każdej warstwie
+    \item przyspiesza trening i stabilizuje gradient
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{Dropout}
+\begin{itemize}
+    \item losowo zeruje część neuronów podczas treningu
+    \item zapobiega przeuczeniu
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{L2 Normalization embeddingów}
+\begin{itemize}
+    \item embeddingi leżą na hipersferze jednostkowej
+    \item wymagane dla ArcFace (operuje na kątach)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Metryki ewaluacji weryfikacji}
+\textbf{Genuine pairs} - pary próbek tej samej osoby\\
+\textbf{Impostor pairs} - pary próbek różnych osób
+
+\vspace{0.4cm}
+\textbf{AUC-ROC} (Area Under ROC Curve)
+\begin{itemize}
+    \item prawdopodobieństwo, że losowa para genuine ma wyższe podobieństwo niż losowa para impostor
+    \item 1.0 = idealna separacja, 0.5 = losowe zgadywanie
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{EER} (Equal Error Rate)
+\begin{itemize}
+    \item punkt, w którym FAR = FRR
+    \item FAR (False Acceptance Rate) - procent impostorów zaakceptowanych
+    \item FRR (False Rejection Rate) - procent genuine odrzuconych
+    \item im niższy EER, tym lepiej
+\end{itemize}
+\end{frame}
+
+\subsection{Przegląd literatury}
+
+\begin{frame}{Artykuł 1: Keystroke Dynamics - Concepts and Applications}
+\textbf{Źródło:} ACM Computing Surveys, 2024
+
+\vspace{0.3cm}
+Kompleksowy przegląd metod keystroke dynamics:
+\begin{itemize}
+    \item historia rozwoju od lat 80. (Gaines et al., 1980)
+    \item taksonomia algorytmów: statystyczne, ML, deep learning
+    \item przegląd zbiorów danych benchmarkowych
+    \item zastosowania: autentykacja, wykrywanie botów, analiza emocji
+\end{itemize}
+
+\vspace{0.3cm}
+Kluczowe wnioski:
+\begin{itemize}
+    \item sieci neuronowe osiągają najlepsze wyniki na dużych zbiorach
+    \item EER poniżej 5\% dla fixed-text, 10-15\% dla free-text
+    \item digrafy są bardziej stabilnymi cechami niż pojedyncze klawisze
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Artykuł 2: 136 Million Keystrokes Dataset}
+\textbf{Źródło:} Dhakal et al., CHI 2018, Aalto University
+
+\vspace{0.3cm}
+Największy publicznie dostępny zbiór danych keystroke:
+\begin{itemize}
+    \item 168,000 uczestników
+    \item 136 milionów naciśnięć klawiszy
+    \item zadanie: przepisywanie zdań w języku angielskim
+    \item dane demograficzne: wiek, płeć, ręczność
+\end{itemize}
+
+\vspace{0.3cm}
+Zbiór umożliwia:
+\begin{itemize}
+    \item badania na skalę populacyjną
+    \item analizę różnic między grupami demograficznymi
+    \item trening modeli deep learning wymagających dużo danych
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Artykuł 3: Deep Learning for Keystroke Authentication}
+\textbf{Źródło:} IEEE TIFS, 2023
+
+\vspace{0.3cm}
+Porównanie architektur deep learning:
+\begin{itemize}
+    \item MLP, CNN, RNN (LSTM, GRU), Transformer
+    \item funkcje straty: softmax, triplet loss, ArcFace
+\end{itemize}
+
+\vspace{0.3cm}
+Wyniki na dużych zbiorach danych:
+\begin{itemize}
+    \item ArcFace + MLP osiąga AUC > 0.95
+    \item transfer learning między zbiorami danych jest możliwy
+    \item embeddingi są odporne na zmianę klawiatury
+\end{itemize}
+
+\vspace{0.3cm}
+Rekomendacje:
+\begin{itemize}
+    \item ArcFace lepszy od triplet loss (stabilniejszy trening)
+    \item MLP wystarczający dla zagregowanych cech czasowych
+\end{itemize}
+\end{frame}
+
+%==============================================================================
+\section{Część praktyczna}
+%==============================================================================
+
+\subsection{Zbiór danych i cechy}
+
+\begin{frame}{Wykorzystany zbiór danych}
+\textbf{Aalto University Keystroke Dataset}
+\begin{itemize}
+    \item 168,000 uczestników
+    \item zadanie: przepisywanie zdań w języku angielskim
+    \item format: timestamp naciśnięcia i zwolnienia każdego klawisza
+\end{itemize}
+
+\vspace{0.4cm}
+\textbf{Preprocessing:}
+\begin{itemize}
+    \item konwersja do formatu Parquet (szybszy odczyt)
+    \item filtracja outlierów (hold time > 2s, flight time > 2s)
+    \item minimum 5 sesji na użytkownika
+    \item wybór 2000 użytkowników z największą liczbą próbek
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Ekstrakcja cech}
+\textbf{Cechy podstawowe} (dla każdej sesji):
+\begin{itemize}
+    \item hold time: mean, std, median, Q10, Q25, Q75, Q90
+    \item flight time: mean, std, median, Q25, Q75
+    \item IKI: mean, std, median, Q25, Q75
+    \item typing speed (znaki/sekunda)
+    \item overlap ratio (procent nakładających się klawiszy)
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{Cechy digrafowe} (dla 20 najczęstszych digrafów):
+\begin{itemize}
+    \item mean i std czasu wpisania digrafu
+    \item np. \texttt{dg\_th\_mean}, \texttt{dg\_he\_std}
+\end{itemize}
+
+\vspace{0.3cm}
+Łącznie: \textbf{61 cech} na sesję pisania
+\end{frame}
+
+\subsection{Architektura modelu}
+
+\begin{frame}{Encoder MLP}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Warstwa} & \textbf{Wyjście} & \textbf{Aktywacja} \\
+\midrule
+Input & 61 & - \\
+Linear + BatchNorm & 256 & ReLU \\
+Dropout(0.5) & 256 & - \\
+Linear + BatchNorm & 256 & ReLU \\
+Dropout(0.5) & 256 & - \\
+Linear & 64 & - \\
+L2 Normalize & 64 & - \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.4cm}
+Wyjście: 64-wymiarowy embedding na hipersferze jednostkowej
+\end{frame}
+
+\begin{frame}{ArcFace Head}
+Podczas treningu:
+\begin{enumerate}
+    \item oblicz cosinus kąta między embeddingiem a wagami klas
+    \item dla prawdziwej klasy dodaj margines kątowy $m = 0.3$
+    \item przeskaluj przez $s = 30$
+    \item zastosuj cross-entropy loss
+\end{enumerate}
+
+\vspace{0.4cm}
+Podczas inferencji:
+\begin{itemize}
+    \item używamy tylko encodera do generowania embeddingów
+    \item weryfikacja przez porównanie podobieństwa cosinusowego
+\end{itemize}
+\end{frame}
+
+\subsection{Trening i wyniki}
+
+\begin{frame}{Konfiguracja treningu}
+\textbf{Podział danych:}
+\begin{itemize}
+    \item 80\% użytkowników do treningu
+    \item 20\% użytkowników do testu
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{Balanced Batch Sampler:}
+\begin{itemize}
+    \item każdy batch: 32 użytkowników $\times$ 4 próbki = 128 próbek
+    \item zapewnia reprezentację wielu klas w każdym batchu
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{Optymalizacja:}
+\begin{itemize}
+    \item AdamW, lr = 5e-4, weight decay = 1e-3
+    \item Cosine Annealing scheduler
+    \item 50 epok
+    \item gradient clipping (max norm = 1.0)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Wyniki weryfikacji}
+Ewaluacja na 50,000 par (genuine + impostor):
+
+\vspace{0.5cm}
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Metryka} & \textbf{Wartość} \\
+\midrule
+AUC-ROC & 0.92+ \\
+Accuracy & 85\%+ \\
+EER & $\sim$15\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+
+%==============================================================================
+\section{Podsumowanie}
+%==============================================================================
+
+\begin{frame}{Wnioski}
+\begin{itemize}
+    \item Dynamika pisania jest skuteczną metodą weryfikacji tożsamości
+    \item Głębokie uczenie z ArcFace osiąga wysoką jakość embeddingów
+    \item Model generalizuje na niewidzianych użytkowników
+    \item Digrafy dostarczają stabilnych cech biometrycznych
+\end{itemize}
+
+\vspace{0.5cm}
+\textbf{Ograniczenia:}
+\begin{itemize}
+    \item wymaga wielu próbek do rejestracji użytkownika
+    \item wrażliwość na zmianę stylu pisania (stres, zmęczenie)
+    \item free-text trudniejszy niż fixed-text
+\end{itemize}
+
+\vspace{0.5cm}
+\textbf{Kierunki rozwoju:}
+\begin{itemize}
+    \item autentykacja ciągła (continuous authentication)
+    \item fuzja z innymi modalnościami biometrycznymi
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Bibliografia}
+\small
+\begin{enumerate}
+    \item Alsultan A., Warwick K., Wei H.: \textit{Keystroke Dynamics: Concepts, Techniques, and Applications}. ACM Computing Surveys, 2024.
+    \item Dhakal V., Feit A., Kristensson P., Oulasvirta A.: \textit{Observations on Typing from 136 Million Keystrokes}. CHI 2018.
+    \item Lu X., Zhang S., Hui P., Lio P.: \textit{Continuous Authentication by Free-text Keystroke Based on CNN and RNN}. Computers \& Security, 2020.
+    \item Deng J., Guo J., Xue N., Zafeiriou S.: \textit{ArcFace: Additive Angular Margin Loss for Deep Face Recognition}. CVPR 2019.
+\end{enumerate}
+\end{frame}
+
+\end{document}
